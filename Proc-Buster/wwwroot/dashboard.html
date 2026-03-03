@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Procrastination Buster – Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="css/dashboard.css">
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="title-block">
+    <div class="app-title">Procrastination Buster</div>
+    <div class="app-subtitle">Your tasks, organized for today.</div>
+  </div>
+
+  <div class="header-right">
+    <div class="profile-trigger" id="profileTrigger">
+      <div class="profile-avatar">U</div>
+    </div>
+
+    <div class="streak">
+      Streak: <span id="streakCount">0</span> days
+    </div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="layout">
+
+  <div class="card">
+    <div class="card-title">Add a Task</div>
+    <div class="card-subtitle">Keep tasks simple and actionable.</div>
+
+    <form id="taskForm">
+      <div class="field">
+        <label>Task Title</label>
+        <input class="input" id="taskTitle" />
+      </div>
+
+      <div class="field">
+        <label>Due Date</label>
+        <input type="date" class="input" id="taskDate" />
+      </div>
+
+      <div class="field">
+        <label>Priority</label>
+        <select class="select" id="taskPriority">
+          <option value="normal">Normal</option>
+          <option value="high">High</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Notes</label>
+        <textarea id="taskNotes"></textarea>
+      </div>
+
+      <button class="primary-btn" type="submit">Add Task</button>
+    </form>
+
+    <!-- FILTER + SEARCH -->
+    <div class="toolbar">
+      <div class="chip-group" id="filterGroup">
+        <button class="chip active" data-filter="all">All</button>
+        <button class="chip" data-filter="today">Today</button>
+        <button class="chip" data-filter="completed">Completed</button>
+      </div>
+
+      <div class="search-box">
+        <input id="searchInput" placeholder="Search..." />
+      </div>
+    </div>
+
+    <div id="taskList" class="task-list"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Summary</div>
+    <p class="task-meta">Total: <span id="statTotal">0</span></p>
+    <p class="task-meta">Completed: <span id="statCompleted">0</span></p>
+    <p class="task-meta">Pending: <span id="statPending">0</span></p>
+    <p class="task-meta">High Priority: <span id="statHigh">0</span></p>
+  </div>
+
+</div>
+
+<!-- DRAWER -->
+<div class="overlay" id="overlay"></div>
+
+<div class="settings-drawer" id="settingsDrawer">
+  <div class="drawer-header">
+    <div class="profile-avatar large">U</div>
+    <div>
+      <div id="drawerName">User</div>
+      <div class="muted-text" id="drawerEmail">user@email.com</div>
+    </div>
+  </div>
+
+  <div class="drawer-content">
+    <button class="drawer-item" id="drawerThemeToggle">Toggle Theme</button>
+    <button class="drawer-item logout" id="logoutBtn">Logout</button>
+  </div>
+</div>
+
+<script>
+
+/* ================= THEME ================= */
+var savedTheme = localStorage.getItem("pbTheme");
+if (savedTheme === "dark") document.body.classList.add("dark");
+
+document.getElementById("drawerThemeToggle").onclick = function () {
+  document.body.classList.toggle("dark");
+  localStorage.setItem("pbTheme",
+    document.body.classList.contains("dark") ? "dark" : "light"
+  );
+};
+
+/* ================= DRAWER ================= */
+var drawer = document.getElementById("settingsDrawer");
+var overlay = document.getElementById("overlay");
+
+document.getElementById("profileTrigger").onclick = function () {
+  drawer.classList.add("open");
+  overlay.classList.add("show");
+};
+
+overlay.onclick = function () {
+  drawer.classList.remove("open");
+  overlay.classList.remove("show");
+};
+
+/* ================= LOGOUT ================= */
+document.getElementById("logoutBtn").onclick = function () {
+  window.chrome.webview.postMessage(JSON.stringify({ type: "logout" }));
+};
+
+/* ================= TASK STATE ================= */
+var allTasks = [];
+var currentFilter = "all";
+
+/* ================= LOAD TASKS ================= */
+window.chrome.webview.postMessage(JSON.stringify({ type: "loadTasks" }));
+
+function loadTasksFromVB(tasks) {
+  allTasks = tasks;
+  renderTasks();
+  updateStats();
+}
+
+/* ================= ADD TASK ================= */
+document.getElementById("taskForm").addEventListener("submit", function (e) {
+  e.preventDefault();
+
+  var task = {
+    type: "addTask",
+    title: taskTitle.value.trim(),
+    date: taskDate.value,
+    priority: taskPriority.value,
+    notes: taskNotes.value.trim()
+  };
+
+  if (!task.title) return;
+
+  window.chrome.webview.postMessage(JSON.stringify(task));
+
+  taskTitle.value = "";
+  taskDate.value = "";
+  taskNotes.value = "";
+});
+
+/* ================= RENDER ================= */
+function renderTasks() {
+
+  var list = document.getElementById("taskList");
+  list.innerHTML = "";
+
+  var search = document.getElementById("searchInput").value.toLowerCase();
+
+  var filtered = allTasks.filter(function(t){
+
+    if (currentFilter === "completed" && !t.completed) return false;
+
+    if (currentFilter === "today") {
+      var today = new Date().toISOString().split("T")[0];
+      if (t.date !== today) return false;
+    }
+
+    if (search &&
+      !t.title.toLowerCase().includes(search) &&
+      !t.notes.toLowerCase().includes(search)
+    ) return false;
+
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    list.innerHTML = "<div class='task-meta'>No tasks found.</div>";
+    return;
+  }
+
+  filtered.forEach(function(t){
+
+    var div = document.createElement("div");
+    div.className = "task-item";
+
+    div.innerHTML = `
+      <div style="flex:1">
+        <div class="task-title">${t.title} ${t.priority==="high" ? "<span class='priority-high'>High</span>" : ""}</div>
+        <div class="task-meta">${t.date ? "Due: "+t.date : "No due date"}</div>
+        <div class="task-meta">${t.notes}</div>
+      </div>
+      <div class="task-actions">
+        <button onclick="toggleComplete(${t.id})">${t.completed ? "Undo" : "Done"}</button>
+        <button onclick="editTask(${t.id})">Edit</button>
+        <button onclick="deleteTask(${t.id})">Delete</button>
+      </div>
+    `;
+
+    list.appendChild(div);
+  });
+}
+
+/* ================= CRUD ================= */
+
+function deleteTask(id){
+  window.chrome.webview.postMessage(JSON.stringify({type:"deleteTask", id:id}));
+}
+
+function toggleComplete(id){
+  window.chrome.webview.postMessage(JSON.stringify({type:"toggleComplete", id:id}));
+}
+
+function editTask(id){
+
+  var task = allTasks.find(t=>t.id===id);
+  if (!task) return;
+
+  var newTitle = prompt("Edit title", task.title);
+  if (newTitle === null) return;
+
+  var newNotes = prompt("Edit notes", task.notes);
+  if (newNotes === null) return;
+
+  var newDate = prompt("Edit due date (YYYY-MM-DD)", task.date);
+
+  window.chrome.webview.postMessage(JSON.stringify({
+    type:"updateTask",
+    id:id,
+    title:newTitle,
+    notes:newNotes,
+    date:newDate,
+    priority:task.priority
+  }));
+}
+
+/* ================= SEARCH ================= */
+document.getElementById("searchInput").addEventListener("input", renderTasks);
+
+/* ================= FILTER ================= */
+document.getElementById("filterGroup").addEventListener("click", function(e){
+  if (e.target.classList.contains("chip")) {
+
+    document.querySelectorAll(".chip").forEach(c=>c.classList.remove("active"));
+    e.target.classList.add("active");
+
+    currentFilter = e.target.getAttribute("data-filter");
+    renderTasks();
+  }
+});
+
+/* ================= STATS ================= */
+function updateStats(){
+
+  var total = allTasks.length;
+  var completed = allTasks.filter(t=>t.completed).length;
+  var pending = total - completed;
+  var high = allTasks.filter(t=>t.priority==="high").length;
+
+  document.getElementById("statTotal").innerText = total;
+  document.getElementById("statCompleted").innerText = completed;
+  document.getElementById("statPending").innerText = pending;
+  document.getElementById("statHigh").innerText = high;
+
+  document.getElementById("streakCount").innerText =
+    (completed === total && total>0) ? 1 : 0;
+}
+
+</script>
+</body>
+</html>

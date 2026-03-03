@@ -31,9 +31,10 @@ Partial Class Form1
         Me.WebView21.AllowExternalDrop = True
         Me.WebView21.CreationProperties = Nothing
         Me.WebView21.DefaultBackgroundColor = System.Drawing.Color.White
-        Me.WebView21.Location = New System.Drawing.Point(-2, 0)
+        Me.WebView21.Dock = System.Windows.Forms.DockStyle.Fill
+        Me.WebView21.Location = New System.Drawing.Point(0, 0)
         Me.WebView21.Name = "WebView21"
-        Me.WebView21.Size = New System.Drawing.Size(1405, 939)
+        Me.WebView21.Size = New System.Drawing.Size(1382, 937)
         Me.WebView21.TabIndex = 0
         Me.WebView21.ZoomFactor = 1.0R
         '
@@ -44,7 +45,7 @@ Partial Class Form1
         Me.ClientSize = New System.Drawing.Size(1382, 937)
         Me.Controls.Add(Me.WebView21)
         Me.Name = "Form1"
-        Me.Text = "Form1"
+        Me.Text = "Login Page"
         CType(Me.WebView21, System.ComponentModel.ISupportInitialize).EndInit()
         Me.ResumeLayout(False)
 
